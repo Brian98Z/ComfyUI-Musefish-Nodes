@@ -66,7 +66,7 @@ ComfyUI 自定义节点：视频/音频超分、DLSS5 增强、媒体下载、�
 
 ## 客户端与版本
 
-- [Musefish Studio](studio/README.md) 桌面客户端，Windows x64 便携版，**未签名** —— `MusefishStudio-Client-1.9.0-win-x64.exe`，100,159,319 字节，`sha256:4ee43a64…f14893`。运行前用 `SHA256SUMS.txt` 校验，并始终从 [releases/latest](https://github.com/Brian98Z/ComfyUI-Musefish-Nodes/releases/latest) 下载；`Source code (zip/tar.gz)` 是源码归档，不是安装程序。
+- [Musefish Studio](studio/README.md) v1.10.0：从 [最新版](https://github.com/Brian98Z/ComfyUI-Musefish-Nodes/releases/latest) 下载 Windows x64 便携启动器（未签名），用 `SHA256SUMS.txt` 校验。配套使用同版本 `studio/` 服务和运行环境，模型按需下载。源码归档不是安装程序。
 
 | 版本 | 要点 |
 | --- | --- |

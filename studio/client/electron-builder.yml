@@ -1,6 +1,5 @@
 # Musefish Studio 桌面客户端打包配置
-# 产物: 便携版 exe（免安装）。server/runtime/models 不打进包——由 tools/link_models.py
-# 在目标机建立链接或拷贝，exe 只负责拉起服务并展示界面。
+# 便携版只包含启动器。服务与运行环境独立部署，模型由用户按需下载。
 appId: studio.musefish.client
 productName: MusefishStudio
 copyright: Musefish Studio
@@ -13,6 +12,10 @@ files:
   - main.js
   - preload.js
   - package.json
+  - '!**/{models,checkpoints,.cache}/**/*'
+  - '!**/*.{safetensors,sft,pt,pth,ckpt,bin,th,onnx,gguf}'
+  - '!**/model-index.json'
+  - '!**/sound_quality2_cache'
   # node_modules 只打包 electron 运行时自身依赖；业务零 npm 依赖
 
 win:

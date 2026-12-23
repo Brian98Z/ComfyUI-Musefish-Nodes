@@ -138,7 +138,12 @@ select option{background:#161a22;color:var(--fg)}
 select option:checked{background:var(--accent);color:#fff}
 textarea{resize:vertical;min-height:60px}
 .check{display:flex;align-items:center;gap:9px;margin:2px 0 0}
-.check input{width:16px;height:16px;accent-color:var(--accent)}
+.check input[role=switch]{appearance:none;flex:none;width:36px;height:20px;margin:0;padding:2px;border:0;border-radius:20px;background:#636b7c;cursor:pointer}
+.check input[role=switch]::before{content:"";display:block;width:16px;height:16px;border-radius:50%;background:white}
+.check input[role=switch]:checked{background:var(--accent)}
+.check input[role=switch]:checked::before{transform:translateX(16px)}
+.check input[role=switch]:focus-visible{outline:2px solid #c8caff;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){.check input[role=switch]::before{transition:transform .15s ease}}
 .check label{margin:0;color:var(--fg);font-size:13px;cursor:pointer}
 #btn-run{width:100%;margin-top:16px;padding:11px;font-size:14.5px;border-radius:10px}
 
@@ -256,15 +261,45 @@ main#view-work{flex:1}
 .kv{display:grid;grid-template-columns:170px 1fr;gap:7px 14px;font-size:13px;align-items:center}
 .kv .k{color:var(--muted)}
 .kv .v.ok{color:var(--ok)} .kv .v.bad{color:var(--err)}
-.model-row{
-  display:flex;align-items:center;gap:12px;padding:9px 4px;border-bottom:1px solid var(--border);font-size:13px;
-}
-.model-row:last-child{border-bottom:0}
-.model-row .dot{width:9px;height:9px;border-radius:50%;flex:none}
-.model-row .dot.ok{background:var(--ok)} .model-row .dot.bad{background:var(--err)}
-.model-row .name{font-weight:600;min-width:88px}
-.model-row .desc{color:var(--muted);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.model-row .size{color:var(--faint);font-size:12px;white-space:nowrap}
+/* Model inventory: one list, with native expandable groups. */
+#model-manager{font-size:13px}
+#model-manager .mm-muted{color:var(--muted);font-size:12px}
+#model-manager .mm-path{overflow-wrap:anywhere;user-select:text}
+#model-manager .mm-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0 8px}
+#model-manager .mm-tools .btn{font-weight:500}
+#model-manager .mm-tools .btn:disabled{transform:none;filter:none}
+#model-manager .mm-tools .btn.ghost:disabled{border-color:var(--border-hi);background:transparent}
+#model-manager .mm-tools .mm-relink{margin-left:auto}
+#model-manager .mm-runtime{margin-top:10px;overflow-wrap:anywhere}
+#model-manager .mm-runtime progress{display:block;width:100%;height:6px;margin-bottom:7px;accent-color:var(--accent)}
+#model-manager .mm-error{color:var(--err);margin-top:6px;overflow-wrap:anywhere;white-space:pre-wrap}
+#model-manager .mm-error:empty{display:none}
+#model-box{padding:0;overflow:hidden}
+#model-box .mm-empty{padding:12px 14px;color:var(--muted)}
+#model-box .mm-group+.mm-group{border-top:1px solid var(--border-hi)}
+#model-box summary{cursor:pointer;padding:11px 13px;user-select:none}
+#model-box summary::marker{color:var(--muted)}
+#model-box summary:hover{background:rgba(255,255,255,.035)}
+#model-box summary:focus-visible,#model-manager button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+#model-box .mm-group[open]>summary{background:rgba(255,255,255,.035);border-bottom:1px solid var(--border)}
+#model-box .mm-summary{display:inline-grid;width:calc(100% - 19px);vertical-align:middle;gap:3px;grid-template-columns:minmax(0,1fr) auto;align-items:baseline}
+#model-box .mm-name{font-weight:600;overflow-wrap:anywhere}
+#model-box .mm-stat{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+#model-manager .mm-ok{color:var(--ok)}
+#model-manager .mm-warn{color:var(--warn)}
+#model-manager .mm-bad{color:var(--err)}
+#model-box .mm-body{padding:10px 13px 2px}
+#model-box .mm-desc{margin:0 0 6px;overflow-wrap:anywhere}
+#model-box .mm-official{display:inline-block;margin-bottom:8px;color:#b4b5ff;text-decoration:underline;text-underline-offset:3px;font-size:12px}
+#model-box .mm-file{padding:11px 0;border-top:1px solid var(--border);min-width:0}
+#model-box .mm-file:first-child{border-top:0}
+#model-box .mm-file-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 10px;align-items:start}
+#model-box .mm-file-name{font-weight:500;overflow-wrap:anywhere}
+#model-box .mm-file-head .btn{padding:4px 9px;white-space:nowrap}
+#model-box .mm-file-meta{display:flex;gap:4px 10px;flex-wrap:wrap;margin:4px 0;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#model-box .mm-versions{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;margin:7px 0 0;font-size:12px}
+#model-box .mm-versions dt{color:var(--muted)}
+#model-box .mm-versions dd{margin:0;overflow-wrap:anywhere;user-select:text}
 
 /* log console */
 #logwrap{margin-top:14px;border:1px solid var(--border);border-radius:var(--r-md);background:rgba(0,0,0,.34);overflow:hidden}
@@ -310,7 +345,8 @@ main#view-work{flex:1}
     </div>
 
     <div class="fieldset"><h2>参数</h2><div class="grid" id="params"></div></div>
-    <button class="btn" id="btn-run">开始处理</button>
+    <div id="model-needed" role="status" style="overflow-wrap:anywhere"></div>
+    <button class="btn" id="btn-run" disabled>开始处理</button>
     <div id="asr-dl-banner"></div>
     <div id="preview"></div>
   </section>
@@ -344,11 +380,6 @@ main#view-work{flex:1}
         <button class="btn sm" id="btn-env-setup">一键准备环境（venv + ComfyUI 内核 + 依赖）</button>
         <span id="env-setup-state" class="meta"></span>
       </div>
-      <div style="display:flex;gap:10px;margin-top:8px;align-items:center;flex-wrap:wrap">
-        <button class="btn sm" id="btn-models-download">下载缺失模型（ModelScope/HuggingFace）</button>
-        <span id="models-dl-state" class="meta"></span>
-      </div>
-      <div id="models-dl-out" class="settings-block hidden" style="margin-top:10px;max-height:220px;overflow:auto;font:11.5px/1.6 Consolas,monospace;white-space:pre-wrap"></div>
 
       <h2 style="font-size:15px;letter-spacing:0;text-transform:none;color:var(--fg);margin-top:26px">❷ 引擎连接</h2>
       <div class="settings-block">
@@ -365,12 +396,24 @@ main#view-work{flex:1}
         <div id="ep-found" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"></div>
       </div>
 
-      <h2 style="font-size:15px;letter-spacing:0;text-transform:none;color:var(--fg);margin-top:26px">❸ 模型管理</h2>
-      <div class="meta" style="margin-bottom:10px" id="model-root-line"></div>
-      <div id="model-box" class="settings-block">加载中…</div>
-      <div style="display:flex;gap:10px;margin-top:12px">
-        <button class="btn ghost sm" id="btn-rescan">重新扫描</button>
-        <button class="btn ghost sm" id="btn-relink" title="开发机：把模型目录重新链接到本机 ComfyUI 安装">重建链接</button>
+      <div id="model-manager">
+        <h2 style="font-size:15px;letter-spacing:0;text-transform:none;color:var(--fg);margin:26px 0 8px">❸ 模型管理</h2>
+        <div id="model-overview" aria-live="polite">正在读取模型清单…</div>
+        <div id="model-root-line" class="mm-muted mm-path"></div>
+        <div class="mm-tools">
+          <button type="button" class="btn sm" id="btn-model-check" data-mm-action disabled>检查更新</button>
+          <button type="button" class="btn ghost sm" id="btn-model-verify" data-mm-action disabled>校验文件</button>
+          <button type="button" class="btn ghost sm" id="btn-rescan" data-mm-action>重新扫描</button>
+          <button type="button" class="btn ghost sm mm-relink" id="btn-relink" data-mm-action disabled title="开发机：把模型目录重新链接到本机 ComfyUI 安装">重建链接</button>
+        </div>
+        <div id="model-checked" class="mm-muted">最近检查：—</div>
+        <div id="model-runtime" class="mm-runtime hidden">
+          <progress id="model-progress" aria-label="模型管理操作进行中"></progress>
+          <div id="model-operation" role="status" aria-live="polite"></div>
+        </div>
+        <div id="model-error" class="mm-error" role="alert"></div>
+        <div id="model-box" class="settings-block" aria-busy="true"><div class="mm-empty">加载中…</div></div>
+        <p class="mm-muted" style="margin:8px 0 0">展开模型查看文件路径与版本；按需下载缺失文件或更新已有文件。校验大文件可能需要较长时间。</p>
       </div>
     </section>
   </div>
@@ -513,6 +556,8 @@ const SCHEMAS = {
       ["model","识别引擎",["large-v3-turbo（多语种·推荐）","large-v3（多语种·最强）","small（多语种·最快）","funasr（中文·带标点）"],"large-v3-turbo（多语种·推荐）","wide"],
       ["lang","语言",["auto（自动）","zh（中文）","yue（粤语）","en（英语）","ja（日语）","ko（韩语）"],"auto（自动）"],
       ["precision","精度",["float16","int8"],"float16"],
+      ["song_mode","歌曲模式",false],
+      ["separate_vocals","人声分离",false],
     ]},
   mastering: {
     fields: [
@@ -527,7 +572,6 @@ const SCHEMAS = {
   video_download: {
     fields: [
       ["url","视频链接","textarea",10,"wide"],
-      ["platform","平台",["auto","YouTube","Bilibili","Douyin","Xiaohongshu","X / Twitter"],"auto","wide"],
       ["quality","画质",["best","1080p","720p","480p"],"best","wide"],
     ]},
   wechat_download: {
@@ -749,7 +793,7 @@ function renderParams(){
       wrap.append(el("label",{},label),sel);
       box.append(wrap);
     } else if(kind==="bool" || typeof def==="boolean"){
-      const cb = el("input",{type:"checkbox","data-name":name,id:"ck_"+name});
+      const cb = el("input",{type:"checkbox",role:"switch","data-name":name,id:"ck_"+name});
       cb.checked = def!==undefined ? !!def : !!kind;
       wrap.append(el("div",{class:"check"},cb,el("label",{for:"ck_"+name},label)));
       box.append(wrap);
@@ -762,6 +806,7 @@ function renderParams(){
     }
   });
   if(rules) applyParamMemory();   // 重建后恢复用户此前选过的值（含刚从隐藏转为可见的项）
+  refreshNeed();
 }
 
 // 切换算法/格式时立刻重排参数：只有可见项集合变化才重建，避免打断输入
@@ -810,6 +855,7 @@ async function fillModels(sel, kind, cur){
     sel.innerHTML = "";
     d.models.forEach(m=>sel.append(el("option",{value:m.name},`${m.name} (${(m.bytes/1e9).toFixed(1)}GB)`)));
     sel.value = cur && d.models.some(m=>norm(m.name)===norm(cur)) ? (d.models.find(m=>norm(m.name)===norm(cur)).name) : d.models[0].name;
+    if(sel.isConnected) refreshNeed();
   }catch(e){}
 }
 async function fillSamplers(sel, kind, cur){
@@ -854,7 +900,7 @@ function updateDrop(){
     : `点击或拖入${f?f.fileLabel:"文件"}`;
 }
 
-$("#btn-run").addEventListener("click",async()=>{
+function requestParams(){
   const params = {};
   document.querySelectorAll("#params [data-name]").forEach(n=>{
     const v = n.type==="checkbox" ? n.checked : (n.value===""?undefined:(isNaN(Number(n.value))||n.dataset.text==="1"?n.value:Number(n.value)));
@@ -873,11 +919,46 @@ $("#btn-run").addEventListener("click",async()=>{
       params.lang = m ? m[1] : "auto";
     }
   }
+  return params;
+}
+
+let needGeneration = 0, submitting = false;
+async function refreshNeed(){
+  const generation = ++needGeneration;
+  const run = $("#btn-run"), box = $("#model-needed");
+  run.disabled = true;
+  box.replaceChildren();
+  if(FEATURES[task]?.urlBased){ run.disabled = submitting; return; }
+  try {
+    const {need} = await modelRequest('/api/models/need',{task,params:requestParams()});
+    if(generation !== needGeneration) return;
+    if(!need){ run.disabled = submitting; return; }
+    const action = el('button',{class:'btn ghost sm',type:'button'},need.asr?'下载识别模型':'打开模型管理');
+    action.onclick = async()=>{
+      if(need.asr){
+        action.disabled = true;
+        await promptAsrDownload(need.id,need.asr);
+        refreshNeed();
+      } else {
+        pendingGroup = need.id;
+        openDrawer('modal-settings','mask-settings');
+      }
+    };
+    box.append(el('p',{class:'meta'},need.error),action);
+  }catch(e){
+    if(generation === needGeneration) box.append(e.message,el('button',{class:'btn sm',onclick:refreshNeed},'重试'));
+  }
+}
+let pendingGroup = '';
+$('#params').addEventListener('change',refreshNeed);
+window.addEventListener('focus',refreshNeed);
+$("#btn-run").addEventListener("click",async()=>{
+  const params = requestParams();
   const urlBased = !!FEATURES[task]?.urlBased;
-  const body = urlBased ? {task,params} : {task,input_path:inputFile.path,params};
   if(!urlBased && !inputFile){ drop.style.borderColor="var(--err)"; setTimeout(()=>drop.style.borderColor="",900); return; }
+  const body = urlBased ? {task,params} : {task,input_path:inputFile.path,params};
   if(urlBased && !params.url && task!=="wechat_download"){ alert(task==="file_download"?"请填写下载链接":"请填写视频链接"); return; }
-  const btn = $("#btn-run"); btn.disabled = true;
+  submitting = true; $("#btn-run").disabled = true;
   try{
     // `body` is a snapshot: after a model download the user may switch tabs —
     // the retry below must resubmit the ORIGINAL request, not live UI state.
@@ -897,7 +978,7 @@ $("#btn-run").addEventListener("click",async()=>{
       break;
     }
     pollJobs();
-  } finally { btn.disabled = false; }
+  } finally { submitting = false; refreshNeed(); }
 });
 
 // ---- ASR model download banner (confirm → progress → auto re-submit)
@@ -967,11 +1048,18 @@ function renderJobCard(j){
   const badge = el("span",{class:"badge "+j.status},j.status);
   const dur = (j.started&&j.finished)?`${Math.max(1,Math.round(j.finished-j.started))}s`:"";
   const taskSpan = el("span",{class:"task"},FEATURES[j.task]?.label || j.task);
+  if(j.result?.asr_model) taskSpan.append(` · ${j.result.asr_model}`);
+  if(j.result?.separate_vocals) taskSpan.append(" · 人声分离");
   if(dur) taskSpan.append(el("span",{class:"dur"},dur));
   card.append(el("div",{class:"top"},taskSpan,badge));
   const queueTxt = (j.progress && Number.isFinite(j.progress.queue_remaining)) ? ` · 队列剩余 ${j.progress.queue_remaining}` : "";
   card.append(el("div",{class:"meta"},new Date(j.created*1000).toLocaleString()+queueTxt));
-  if(j.error) card.append(el("div",{class:"err"},j.error));
+  if(j.error){
+    if(j.error.includes("dlssnr_init failed")){
+      card.append(el("div",{class:"err"},"DLSS5 神经渲染初始化失败。请检查 NVIDIA 驱动与 NGX 运行库兼容性，或切换至 PiD 超分。"));
+      card.append(el("details",{},el("summary",{},"查看错误详情"),el("div",{class:"err"},j.error)));
+    }else card.append(el("div",{class:"err"},j.error));
+  }
   if(j.status==="running" && j.progress?.pct != null){
     const bar = el("div",{class:"pct"},el("i",{style:`width:${j.progress.pct}%`}));
     card.append(bar);
@@ -1037,9 +1125,9 @@ function renderJobCard(j){
     const img = j.result.outputs.find(f=>/\.(png|jpg|jpeg|webp)$/i.test(f.name));
     if(img) card.append(el("img",{class:"thumb",src:img.url,loading:"lazy",title:"点击放大"}));
     const vid = j.result.outputs.find(f=>/\.(mp4|webm|mov)$/i.test(f.name));
-    if(vid) card.append(el("video",{class:"thumb",src:vid.url,controls:"",preload:"metadata"}));
+    if(vid?.url) card.append(el("video",{class:"thumb",src:vid.url,controls:"",preload:"metadata"}));
     const aud = j.result.outputs.find(f=>/\.(flac|wav|mp3)$/i.test(f.name));
-    if(aud) card.append(el("audio",{src:aud.url,controls:""}));
+    if(aud?.url) card.append(el("audio",{src:aud.url,controls:""}));
     }
   }
   return card;
@@ -1178,27 +1266,180 @@ $("#btn-env-setup").addEventListener("click",async()=>{
   }catch(e){ st.textContent = "失败："+e; }
 });
 
-// model download (blocking POST, up to 2h): stream output into the box
-$("#btn-models-download").addEventListener("click",async()=>{
-  const st = $("#models-dl-state");
-  const out = $("#models-dl-out");
-  out.classList.remove("hidden");
-  st.textContent = "下载中…";
+// Model manager has its own request/operation state, independent of engine settings and ASR.
+let mmLoaded = false, mmBusy = false, mmPollTimer = null;
+let mmOperation = {active:false,message:"",error:""}, mmRequestError = "";
+
+async function modelRequest(url, body){
+  const r = await fetch(url, body === undefined ? {cache:"no-store"} : {
+    method:"POST", headers:{"Content-Type":"application/json","X-Musefish-Client":"1"},
+    body:JSON.stringify(body)
+  });
+  let d;
+  try { d = await r.json(); }
+  catch(e){ throw new Error(`服务返回了无效响应（HTTP ${r.status}）`); }
+  if(!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+  return d;
+}
+
+function modelBytes(bytes){
+  const n = Number(bytes);
+  if(!Number.isFinite(n) || n < 0) return "未知";
+  if(n >= 1073741824) return (n/1073741824).toFixed(2)+" GB";
+  if(n >= 1048576) return (n/1048576).toFixed(1)+" MB";
+  if(n >= 1024) return (n/1024).toFixed(1)+" KB";
+  return n+" B";
+}
+
+function renderModelState(){
+  const active = mmOperation.active;
+  const locked = mmBusy || active;
+  document.querySelectorAll("#model-manager [data-mm-action]").forEach(b=>{
+    b.disabled = locked || (!mmLoaded && b.id!=="btn-rescan");
+  });
+  $("#model-box").setAttribute("aria-busy", String(mmBusy && !mmLoaded));
+  $("#model-runtime").classList.toggle("hidden", !active && !mmOperation.message);
+  $("#model-progress").classList.toggle("hidden", !active);
+  const message = mmOperation.message || (active ? "处理中…" : "");
+  if($("#model-operation").textContent !== message) $("#model-operation").textContent = message;
+  const error = [mmOperation.error, mmRequestError].filter(Boolean).join("\n");
+  if($("#model-error").textContent !== error) $("#model-error").textContent = error;
+}
+
+function renderModelManifest(man){
+  const box = $("#model-box");
+  const opened = new Set(Array.from(box.querySelectorAll("details[open]"), x=>x.dataset.id));
+  const models = man.models;
+  const ready = models.filter(m=>m.ready).length;
+  const files = models.reduce((s,m)=>s+m.files,0);
+  const bytes = models.reduce((s,m)=>s+m.bytes,0);
+  $("#model-overview").textContent = `${ready} / ${models.length} 组就绪 · ${files} 个本地文件 · ${modelBytes(bytes)}`;
+  $("#model-root-line").textContent = "模型根目录：" + man.root;
+  $("#model-checked").textContent = "本地扫描：" + new Date(man.checked_at*1000).toLocaleString();
+  const groups = document.createDocumentFragment();
+  for(const m of models){
+    const group = el("details",{class:"mm-group","data-id":m.id});
+    group.open = opened.has(String(m.id));
+    const state = m.ready ? "就绪" : m.files ? "不完整" : "缺失";
+    const body = el("div",{class:"mm-body"},
+      el("div",{class:"mm-desc"},m.desc),
+      el("div",{class:"mm-muted mm-path",style:"margin-bottom:8px"},"目录："+m.dir));
+    group.append(el("summary",{},el("span",{class:"mm-summary"},
+      el("span",{class:"mm-name"},m.name || m.id),
+      el("span",{class:"mm-stat "+(m.ready?"mm-ok":m.files?"mm-warn":"mm-bad")},state),
+      el("span",{class:"mm-muted mm-path"},m.dir),
+      el("span",{class:"mm-stat"},`${m.files} 个 · ${modelBytes(m.bytes)}`))),body);
+    if(m.id==="pid") body.append(el("a",{class:"mm-official",
+      href:"https://huggingface.co/Comfy-Org/PixelDiT/tree/main/diffusion_models",
+      target:"_blank",rel:"noopener noreferrer"},"图像与视频共用本机 INT8 · 官方模型"));
+    const list = el("div",{});
+    for(const f of m.details){
+      const head = el("div",{class:"mm-file-head"},el("span",{class:"mm-file-name"},f.name));
+      if(f.download && m.id!=="pid"){
+        head.append(el("button",{type:"button",class:"btn ghost sm","data-mm-action":"",
+          "aria-label":`${f.present?"更新或重新下载":"下载"} ${f.name}`,
+          onclick:()=>downloadModelFile(m,f)}, f.present ? "更新 / 重下" : "下载"));
+      }
+      const meta = el("div",{class:"mm-file-meta"},
+        el("span",{class:f.present?"":f.required?"mm-bad":"mm-warn"},f.present?"已安装":"未安装"),
+        el("span",{},f.required?"必需":"可选"));
+      if(f.present) meta.append(el("span",{},modelBytes(f.bytes)));
+      if(f.remote_bytes > 0) meta.append(el("span",{},"远端 "+modelBytes(f.remote_bytes)));
+      if(f.status) meta.append(el("span",{},f.status));
+      if(m.id==="pid") meta.append(el("span",{},"仅使用本机 INT8"));
+      else if(!f.download) meta.append(el("span",{},"暂无在线下载"));
+      const versions = el("dl",{class:"mm-versions"},
+        el("dt",{},"本地版本"),el("dd",{},f.present?(f.version||"未知"):"未安装"),
+        el("dt",{},"最新版本"),el("dd",{},f.latest||"未知"));
+      if(f.sha256) versions.append(el("dt",{},"SHA-256"),el("dd",{},f.sha256));
+      list.append(el("div",{class:"mm-file"},head,meta,
+        el("div",{class:"mm-muted mm-path"},"路径："+f.path),versions));
+    }
+    if(!m.details.length) list.append(el("div",{class:"mm-file mm-muted"},"该目录暂无文件明细。"));
+    if(!m.ready && ['small','large-v3','large-v3-turbo','funasr'].includes(m.id)){
+      body.append(el('div',{class:'mm-desc'},'在语音识别页选择此引擎，可按需下载整套模型。'));
+    }else if(!m.ready && !['studio','dlss5','pid'].includes(m.id) && !m.details.some(f=>f.download && !f.present)){
+      body.append(el('button',{class:'btn ghost sm','data-mm-action':'',onclick:()=>runModelAction({action:'check',id:m.id},'查询下载来源')},'查询下载来源'));
+    }
+    body.append(list);
+    groups.append(group);
+  }
+  if(!models.length) groups.append(el("div",{class:"mm-empty"},"暂无模型条目，请重新扫描。"));
+  box.replaceChildren(groups);
+  if(pendingGroup){
+    const group = [...box.children].find(g=>g.dataset.id===pendingGroup);
+    if(group){ group.open=true; group.scrollIntoView({block:'start'}); }
+    pendingGroup='';
+  }
+  refreshNeed();
+}
+
+function scheduleModelPoll(){
+  clearTimeout(mmPollTimer);
+  mmPollTimer = mmOperation.active ? setTimeout(()=>loadModelManifest(true),1500) : null;
+}
+
+async function loadModelManifest(polling=false){
+  if(mmBusy) return;
+  mmBusy = true;
+  clearTimeout(mmPollTimer);
+  if(!polling) mmRequestError = "";
+  renderModelState();
   try{
-    const r = await fetch("/api/models/download",{method:"POST",
-      headers:{"Content-Type":"application/json","X-Musefish-Client":"1"}, body:JSON.stringify({only:"all"})});
-    const d = await r.json();
-    out.textContent = d.output || "(无输出)";
-    st.textContent = d.ok ? "完成 ✅" : "存在失败项，详见输出";
-  }catch(e){ st.textContent = "失败："+e; }
-});
+    const man = await modelRequest("/api/models/manifest");
+    // Keep the expanded list stable while polling; refresh all details at completion.
+    if(!polling || !man.operation.active || !mmLoaded) renderModelManifest(man);
+    mmOperation = man.operation;
+    mmLoaded = true;
+    mmRequestError = "";
+  }catch(e){
+    mmRequestError = (polling?"进度读取失败，将自动重试：":"模型清单加载失败，请重新扫描：")+e.message;
+    if(!mmLoaded){
+      $("#model-overview").textContent = "无法读取模型清单";
+      $("#model-box").replaceChildren(el("div",{class:"mm-empty"},"清单未加载。"));
+    }
+  }finally{
+    mmBusy = false;
+    renderModelState();
+    scheduleModelPoll();
+  }
+}
+
+async function runModelAction(body, label){
+  if(mmBusy || mmOperation.active) return;
+  mmBusy = true;
+  mmRequestError = "";
+  mmOperation = {active:true,message:label+"…",error:""};
+  renderModelState();
+  try{
+    const result = await modelRequest("/api/models/manage",body);
+    mmOperation = result.operation || result;
+  }catch(e){
+    mmOperation = {active:false,message:"",error:""};
+    mmRequestError = label+"失败："+e.message;
+  }finally{
+    mmBusy = false;
+    renderModelState();
+    if(mmOperation.active) scheduleModelPoll();
+    else if(!mmRequestError) loadModelManifest();
+  }
+}
+
+function downloadModelFile(model, file){
+  const verb = file.present ? "更新或重新下载" : "下载";
+  const size = file.remote_bytes > 0 ? `（约 ${modelBytes(file.remote_bytes)}）` : "";
+  if(!confirm(`${verb} ${file.name}${size}？\n目标路径：${file.path}\n若已有文件，下载成功后将替换原文件并保留备份。请预留足够磁盘空间。`)) return;
+  runModelAction({action:"download",id:model.id,name:file.name},verb+" "+file.name);
+}
+
+$("#btn-model-check").addEventListener("click",()=>runModelAction({action:"check"},"检查更新"));
+$("#btn-model-verify").addEventListener("click",()=>runModelAction({action:"verify"},"校验文件"));
+$("#btn-rescan").addEventListener("click",()=>loadModelManifest());
 
 async function loadSettings(){
+  loadModelManifest();
   try{
-    const [env, man] = await Promise.all([
-      (await fetch("/api/env")).json(),
-      (await fetch("/api/models/manifest")).json(),
-    ]);
+    const env = await (await fetch("/api/env")).json();
     // backfill current endpoint into the connect form
     try{
       const st = await (await fetch("/api/status")).json();
@@ -1230,28 +1471,10 @@ async function loadSettings(){
     row("Musefish 插件", env.plugin.ok ? "已链接（单一事实源）" : "缺失", env.plugin.ok);
     row("磁盘可用", env.disk_free_gb + " GB", env.disk_free_gb > 5);
     eb.append(kv);
-
-    document.getElementById("model-root-line").textContent = "模型根目录：" + man.root;
-    const mb = document.getElementById("model-box");
-    mb.innerHTML = "";
-    man.models.forEach(m=>{
-      const st = el("span",{class:"meta",style:"white-space:nowrap"});
-      st.innerHTML = m.ready ? `<span style="color:var(--ok)">就绪</span>`
-                   : m.present ? `<span style="color:var(--warn)">不完整</span>`
-                   : `<span style="color:var(--err)">缺失</span>`;
-      const r = el("div",{class:"model-row"},
-        el("span",{class:"dot "+(m.ready?"ok":"bad")}),
-        el("span",{class:"name"},m.dir.split("/").pop()),
-        el("span",{class:"desc"},m.desc + (m.present?`（${m.files} 个文件）`:" — 缺失")),
-        st,
-        el("span",{class:"size"}, m.present ? fmtBytes(m.bytes) : ""));
-      mb.append(r);
-    });
   }catch(e){
     document.getElementById("env-box").textContent = "加载失败："+e;
   }
 }
-document.getElementById("btn-rescan").addEventListener("click",loadSettings);
 
 // ---- engine connection (manual endpoint + auto scan handshake)
 let EP_MODE = "linked";
@@ -1298,13 +1521,23 @@ document.getElementById("btn-ep-scan").addEventListener("click",async()=>{
 });
 
 document.getElementById("btn-relink").addEventListener("click",async()=>{
+  if(mmBusy || mmOperation.active) return;
   if(!confirm("将 data/models 下的模型叶子目录重新链接到本机 ComfyUI 安装（开发机模式）？\n若目录内已是真实文件会被删除并替换为链接。")) return;
+  mmBusy = true;
+  mmRequestError = "";
+  mmOperation = {active:false,message:"正在重建链接…",error:""};
+  renderModelState();
   try{
-    const r = await fetch("/api/models/relink",{method:"POST",headers:{"X-Musefish-Client":"1"}});
-    const d = await r.json();
-    alert(d.error ? "失败："+d.error : "已重建链接");
-    loadSettings();
-  }catch(e){ alert("失败："+e); }
+    await modelRequest("/api/models/relink",{});
+    alert("已重建链接");
+  }catch(e){
+    mmRequestError = "重建链接失败："+e.message;
+  }finally{
+    mmBusy = false;
+    mmOperation.message = "";
+    renderModelState();
+    if(!mmRequestError) loadModelManifest();
+  }
 });
 
 renderTabs(); renderParams(); updateDrop(); pollStatus(); pollJobs(); pollLog();

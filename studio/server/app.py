@@ -30,6 +30,7 @@ if str(HERE) not in sys.path:
 
 from comfy_client import ComfyClient, ComfyError
 import workflows
+import model_manager
 import proc_tree
 import asr as _asr
 from asr import StopASR as _asr_StopASR
@@ -137,6 +138,7 @@ class ComfySupervisor:
         ]
         env = os.environ.copy()
         env["PATH"] = f"{PY.parent};{FFMPEG_DIR};" + env.get("PATH", "")
+        env["MUSEFISH_DLSSNR_HOST"] = str(ROOT / "engines" / "dlss5" / "studio_nr.dll")
         env["PYTHONIOENCODING"] = "utf-8"
         # ASR node's model root: pass through the configured library when the
         # config pins one (dev machine); otherwise leave unset so the node's
@@ -382,6 +384,8 @@ def _collect_outputs(history_entry: dict, job_dir: Path) -> list[dict]:
     for node_id, node_out in (history_entry.get("outputs") or {}).items():
         for kind in ("images", "video", "audio", "gifs"):
             for item in node_out.get(kind) or []:
+                if item.get("type") == "input":
+                    continue
                 data = client.download(item["filename"], item.get("subfolder", ""),
                                        item.get("type", "output"))
                 dest = job_dir / Path(str(item["filename"]).replace("\\", "/")).name
@@ -617,9 +621,31 @@ def _run_asr_transcribe(job: dict, params: dict) -> None:
             n.suffix.lower() in _AUDIO_EXT for n in src.iterdir() if n.is_file()):
         raise ValueError("目录内没有音频文件")
 
-    # 单文件 → 建一个只含它的临时目录（引擎按目录枚举）；目录 → 原样
     import shutil
-    if src.is_file():
+    separate = params.get("separate_vocals") is True
+    if separate:
+        import tempfile
+        processor = _load_plugin_module("audio_backend.processing")
+        executable = CONFIG.get("demucs_executable") or shutil.which("demucs")
+        in_dir = OUTPUT_DIR / job["id"] / "_vocals"
+        in_dir.mkdir(parents=True, exist_ok=True)
+        sources = [src] if src.is_file() else sorted(
+            p for p in src.iterdir() if p.is_file() and p.suffix.lower() in _AUDIO_EXT)
+        for index, source in enumerate(sources, 1):
+            job["progress"] = {"pct": 0, "label": f"分离人声 {index}/{len(sources)}"}
+            with tempfile.TemporaryDirectory(dir=in_dir) as work:
+                try:
+                    vocals, _ = processor._demucs_two_stems(
+                        source.resolve(), Path(work), {"demucs_executable": executable},
+                        lambda pct, msg: job["progress"].update(pct=pct),
+                        lambda: job["status"] == "cancelled")
+                except KeyboardInterrupt:
+                    if job["status"] == "cancelled":
+                        raise _asr.StopASR()
+                    raise
+                vocals.replace(in_dir / (source.name + ".wav"))
+        job["progress"] = {"pct": 12, "label": "识别人声"}
+    elif src.is_file():
         stage = OUTPUT_DIR / job["id"] / "_input"
         stage.mkdir(parents=True, exist_ok=True)
         shutil.copy(src, stage / src.name)
@@ -664,7 +690,7 @@ def _run_asr_transcribe(job: dict, params: dict) -> None:
     else:
         list_path = _asr.whisper_execute(
             str(in_dir), str(out_dir), model, lang, precision,
-            on_line=on_line, should_stop=should_stop)
+            on_line=on_line, should_stop=should_stop, song_mode=params.get("song_mode", False))
     if should_stop():
         raise _asr.StopASR()  # cancelled during the final file: never report done
     list_path = Path(list_path)
@@ -679,6 +705,8 @@ def _run_asr_transcribe(job: dict, params: dict) -> None:
                      "url": f"/files/{job['id']}/{quote(list_path.name)}",
                      "bytes": list_path.stat().st_size}],
         "asr_rows": rows,
+        "asr_model": model,
+        "separate_vocals": separate,
     }
     job["status"] = "done"
     log(f"ASR 完成：{list_path} ({len(rows)} 条)")
@@ -822,6 +850,8 @@ def _run_video_download(job: dict, params: dict) -> None:
     quality = params.get("quality", "best")
 
     def progress_hook(d):
+        if job.get("status") == "cancelled":
+            raise yt_dlp.utils.DownloadCancelled()
         if d.get("status") == "downloading":
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             done = d.get("downloaded_bytes", 0)
@@ -845,7 +875,7 @@ def _run_video_download(job: dict, params: dict) -> None:
         f"bestvideo*[vcodec^=hev1]{height_cap}+bestaudio/"
         f"best{height_cap}/best"
     )
-    target = mod._unique_path(out_dir, "musefish_download", ".mp4")
+    target = out_dir / "musefish_download.%(ext)s"
     yt_dlp = mod._ytdlp_module()
     opts = {
         "outtmpl": str(target),
@@ -871,22 +901,22 @@ def _run_video_download(job: dict, params: dict) -> None:
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
 
-    # yt-dlp (2026.08+) rewrites opts["outtmpl"] into a dict after a run;
-    # use the path we computed, falling back to whatever landed in out_dir.
-    path = target if target.is_file() else None
-    if path is None:
-        cands = sorted(out_dir.glob("musefish_download*"), key=lambda p: p.stat().st_size, reverse=True)
-        if not cands:
-            raise mod.DownloadError("下载完成但未找到输出文件")
-        path = cands[0]
+        path = Path(ydl.prepare_filename(info))
+    if job.get("status") == "cancelled":
+        return
+    if not path.is_file():
+        raise mod.DownloadError("下载完成但未找到输出文件")
     size = path.stat().st_size
-    job["result"] = {"outputs": [{
-        "name": path.name, "path": str(path),
-        "url": f"/files/{job['id']}/{path.name}", "bytes": size,
-    }]}
-    if info.get("title"):
-        job["result"]["info"] = {"title": info["title"], "duration": info.get("duration")}
-    job["status"] = "done"
+    with JOBS_LOCK:
+        if job.get("status") == "cancelled":
+            return
+        job["result"] = {"outputs": [{
+            "name": path.name, "path": str(path),
+            "url": f"/files/{job['id']}/{path.name}", "bytes": size,
+        }]}
+        if info.get("title"):
+            job["result"]["info"] = {"title": info["title"], "duration": info.get("duration")}
+        job["status"] = "done"
     log(f"job {job['id']} done: {path.name} ({size/1048576:.1f} MB)")
 
 
@@ -963,15 +993,15 @@ def _run_file_download(job: dict, params: dict) -> None:
     size = Path(res["path"]).stat().st_size
     elapsed = max(time.time() - t0, 1e-6)
     try:
-        Path(res["path"]).resolve().relative_to(OUTPUT_DIR.resolve())
-        inside = True
+        rel = Path(res["path"]).resolve().relative_to(OUTPUT_DIR.resolve())
+        download_url = "/files/" + quote(rel.as_posix())
     except (ValueError, OSError):
-        inside = False
+        download_url = ""
     job["result"] = {
         "outputs": [{
             "name": Path(res["path"]).name,
             "path": res["path"],
-            "url": f"/files/{job['id']}/{quote(Path(res['path']).name)}" if inside else "",
+            "url": download_url,
             "bytes": size,
         }],
         "info": {
@@ -1013,9 +1043,9 @@ def _build_graph(task: str, params: dict, cli=None) -> tuple[dict, str]:
         p = _resolve_input(input_path)
         if task in ("pid", "pid_video"):
             kw = {k: v for k, v in params.items() if k != "input_path"}
-            kw.setdefault("unet", PID_DEFAULTS["unet"])
-            kw.setdefault("clip", PID_DEFAULTS["clip"])
-            kw.setdefault("vae", PID_DEFAULTS["vae"])
+            # ComfyUI validates model names against native relative paths.
+            for key, default in PID_DEFAULTS.items():
+                kw[key] = os.path.normpath(kw.get(key, default))
             if task == "pid_video":
                 video_ref = cli.upload(str(p))
                 return workflows.pid_video_graph(video_ref, **kw)
@@ -1048,7 +1078,7 @@ def list_models(kind: str) -> list[dict]:
     for p in base.rglob("*"):
         if not p.is_file() or p.suffix.lower() not in MODEL_EXTS:
             continue
-        rel = p.relative_to(base).as_posix()
+        rel = str(p.relative_to(base))
         if any(part.startswith("put_") for part in p.parts):
             continue
         out.append({"name": rel, "bytes": p.stat().st_size})
@@ -1180,54 +1210,12 @@ def env_info() -> dict:
     }
 
 
-# workbench model tree -> what it is for
-MODEL_MANIFEST = {
-    # 就绪判定对齐 PID_DEFAULTS（工作台实际默认使用的权重）：默认文件在 = 就绪
-    "diffusion_models/PiD": {
-        "desc": "PiD 超分 UNET（PiD 必需）",
-        "required": [r"pid_1.5_flux1_1024_to_4096_4step_int8_convrot.safetensors"],
-    },
-    "text_encoders/PixelDiT": {
-        "desc": "PixelDiT 文本编码器（PiD 必需）",
-        "required": ["gemma_2_2b_it_elm_fp8_scaled.safetensors"],
-    },
-    "vae/Flux": {
-        "desc": "Flux VAE（PiD 必需）",
-        "required": ["UltraFlux-v1-vae.safetensors"],
-    },
-    "dlss5": {
-        "desc": "NVIDIA NGX DLSS5 DLL（DLSS5 必需，RTX 50 系）",
-        "required": ["nvngx_dlss.dll", "nvngx_dlssnr.dll"],
-    },
-    "UniverSR": {
-        "desc": "UniverSR 音频超分权重（音频必需）",
-        "required": [],  # 目录非空即视为就绪（权重经 models/huggingface 缓存布局）
-    },
-}
+def _models_busy():
+    with JOBS_LOCK:
+        return any(j['status'] not in _TERMINAL for j in JOBS.values()) or _asr.download_state()['active']
 
 
-def model_manifest() -> dict:
-    import time as _t
-
-    items = []
-    for rel, spec in MODEL_MANIFEST.items():
-        desc = spec["desc"]
-        required = spec.get("required") or []
-        d = DATA_DIR / "models" / rel
-        files = [p for p in d.rglob("*") if p.is_file()] if d.is_dir() else []
-        total = sum(f.stat().st_size for f in files)
-        if required:
-            names = {p.name for p in files}
-            ready = all(r in names for r in required)
-        else:
-            ready = bool(files)
-        items.append({
-            "dir": rel, "desc": desc, "present": bool(files),
-            "ready": ready,
-            "files": len(files), "bytes": total,
-        })
-    return {"models": items, "root": str(DATA_DIR / "models"),
-            "checked_at": _t.time()}
+models = model_manager.Manager(ROOT, DATA_DIR, CONFIG.get('proxy'), _models_busy)
 
 
 PID_DEFAULTS = {
@@ -1235,6 +1223,46 @@ PID_DEFAULTS = {
     "clip": r"PixelDiT\gemma_2_2b_it_elm_fp8_scaled.safetensors",
     "vae": r"Flux\UltraFlux-v1-vae.safetensors",
 }
+
+def model_need(task, params):
+    if task in ('pid', 'pid_video'):
+        needs = [('pid', 'unet'), ('clip', 'clip'), ('vae', 'vae')]
+    elif task in ('dlss5_image', 'dlss5_video'):
+        needs = [('studio', None), ('dlss5', None)]
+    elif task == 'universr':
+        needs = [('universr', None)]
+    elif task == 'asr_transcribe':
+        model = params.get('model') or 'large-v3-turbo'
+        needs = [(model, None)] if model in ('small','large-v3','large-v3-turbo','funasr') else []
+        if params.get('separate_vocals') is True:
+            needs.append(('demucs', None))
+    else:
+        return None
+    groups = {g[0]: g for g in models.groups()}
+    for key, field in needs:
+        _, title, _, base, assets = groups[key]
+        if field:
+            selected = Path(params.get(field) or PID_DEFAULTS[field])
+            assets = [a for a in assets if a.name == selected.name]
+            if not assets:
+                return dict(id=key, name=title, error=f'未找到 {selected.name}')
+        elif key == 'universr':
+            variant = params.get('model', 'general')
+            assets = [a for a in assets if Path(a.name).parent.name == variant]
+            if not assets:
+                return dict(id=key, error='请选择通用或语音模型')
+        else:
+            assets = [a for a in assets if a.required]
+        for asset in assets:
+            f = models.detail(base, asset)
+            if f['bytes'] and not f['status'].startswith('疑似损坏'):
+                continue
+            need = dict(id=key, name=title, error=f'{title} 未就绪：{asset.name}')
+            if key in ('small','large-v3','large-v3-turbo','funasr') and not _asr.model_ready(key):
+                need['asr'] = _asr.WHISPER_SIZES_GB.get(key, _asr._FUNASR_TOTAL_GB)
+            return need
+    return None
+
 
 # ---------------------------------------------------------------- HTTP server
 
@@ -1416,7 +1444,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/env":
                 self._json(env_info())
             elif path == "/api/models/manifest":
-                self._json(model_manifest())
+                self._json(models.manifest())
             elif path == "/api/download/options":
                 fastdl = _load_plugin_module("musefish_fastdl")
                 auto_url, auto_label = fastdl.auto_proxy_endpoint(CONFIG.get("proxy"))
@@ -1497,6 +1525,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/upload":
                 fn = self._save_multipart()
                 self._json(fn)
+            elif path == '/api/models/need':
+                req = json.loads(self._body() or b'{}')
+                self._json({'need': model_need(req['task'], req['params'])})
             elif path == "/api/jobs":
                 req = json.loads(self._body() or b"{}")
                 task = req.get("task")
@@ -1530,6 +1561,10 @@ class Handler(BaseHTTPRequestHandler):
                             "model_missing": {"model": m, "size_gb": gb},
                         }, 409)
                         return
+                need = model_need(task, params)
+                if need:
+                    self._json(need, 409)
+                    return
                 job = _new_job(task, params)
                 self._json({"job_id": job["id"], "status": job["status"]})
             elif path == "/api/asr/model/download":
@@ -1584,6 +1619,14 @@ class Handler(BaseHTTPRequestHandler):
                     tail = list(_env_setup_proc.get("tail") or [])
                     done = _env_setup_proc.get("done", False)
                 self._json({"done": done, "tail": tail[-25:]})
+            elif path == "/api/models/manage":
+                body = json.loads(self._body() or b"{}")
+                try:
+                    self._json(models.start(body.get('action'), body.get('id', ''), body.get('name', '')))
+                except ValueError as exc:
+                    self._json({'error': str(exc)}, 400)
+                except RuntimeError as exc:
+                    self._json({'error': str(exc)}, 409)
             elif path == "/api/models/download":
                 body = json.loads(self._body() or b"{}")
                 only = body.get("only", "all")
@@ -1644,6 +1687,7 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         pass
             log(f"outputs cleaned: {removed} entries, {jobs_removed} job record(s)")
+            _mark_dirty()
             self._json({"ok": True, "removed": removed, "jobs_removed": jobs_removed})
             return
         if path.startswith("/api/jobs/"):
@@ -1654,7 +1698,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not job:
                     self._json({"error": "no such job"}, 404)
                     return
-                if job.get("status") == "pending" and not job.get("prompt_id"):
+                if job["status"] in _TERMINAL:
+                    self._json({"ok": True})
+                    return
+                if job["task"] in DIRECT_TASKS or not job.get("prompt_id"):
                     # still queued locally: mark cancelled INSIDE the lock so the
                     # worker's atomic dequeue check can never race us
                     job["status"] = "cancelled"

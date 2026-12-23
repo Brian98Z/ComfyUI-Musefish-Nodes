@@ -223,7 +223,8 @@ def main() -> int:
         return 2
 
     os.add_dll_directory(dll_dir)
-    lib = _bind(ctypes.CDLL(os.path.join(dll_dir, "dlssnr_host.dll")))
+    host = os.environ.get("MUSEFISH_DLSSNR_HOST", os.path.join(dll_dir, "dlssnr_host.dll"))
+    lib = _bind(ctypes.CDLL(host))
 
     # host tuning: v2 supports dlssnr_configure; legacy host does not export it
     if hasattr(lib, "dlssnr_configure"):

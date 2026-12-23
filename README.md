@@ -66,7 +66,7 @@ Two user-provided RunningHub task screenshots both label the **same 720p, 60-sec
 
 ## Client and releases
 
-- [Musefish Studio](studio/README.md) desktop client, portable Windows x64, **unsigned** — `MusefishStudio-Client-1.9.0-win-x64.exe`, 100,159,319 bytes, `sha256:4ee43a64…f14893`. Verify against `SHA256SUMS.txt` before running, and always download from [releases/latest](https://github.com/Brian98Z/ComfyUI-Musefish-Nodes/releases/latest); `Source code (zip/tar.gz)` are archives, not installers.
+- [Musefish Studio](studio/README.md) v1.10.0: download the unsigned Windows x64 launcher and `SHA256SUMS.txt` from [Latest](https://github.com/Brian98Z/ComfyUI-Musefish-Nodes/releases/latest). Use the matching `studio/` server and runtime. Models download on demand. Source archives are not installers.
 
 | Version | Highlights |
 | --- | --- |

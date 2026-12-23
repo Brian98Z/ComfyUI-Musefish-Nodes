@@ -53,7 +53,7 @@ _DLL_DIR = Path(folder_paths.models_dir) / "dlss5"
 # driver 616.56): full frame loop completes in ~4ms/frame at 256px. The v2
 # host (dlssnr_host_v2.dll) hangs inside its first dlssnr_process call on
 # this driver stack, so it is intentionally not used.
-_HOST_DLL = _DLL_DIR / "dlssnr_host.dll"
+_HOST_DLL = Path(os.environ.get("MUSEFISH_DLSSNR_HOST", _DLL_DIR / "dlssnr_host.dll"))
 _RUNTIME_DLL = _DLL_DIR / "nvngx_dlssnr.dll"
 _VSR_HOST_DLL = _DLL_DIR / "vsr_host.dll"
 _VSR_RUNTIME_DLL = _DLL_DIR / "nvngx_vsr.dll"

@@ -245,7 +245,7 @@ def _download_loop(model: str, gen: int) -> None:
             local = models_dir() / f"faster-whisper-{model}"
             total = WHISPER_SIZES_GB.get(model, 2.0)
             _set_dl(total_gb=total, done_gb=0.0, pct=0.0)
-            repo_id = ("mobiuslabsgmbh/faster-whisper-large-v3-turbo"
+            repo_id = ("dropbox-dash/faster-whisper-large-v3-turbo"
                        if model == "large-v3-turbo" else f"Systran/faster-whisper-{model}")
             stop = threading.Event()
             def _poll():
@@ -305,7 +305,7 @@ def start_download(model: str) -> dict:
 def whisper_execute(input_folder: str, output_folder: str, model_size: str,
                     language: str, precision: str,
                     on_line=None, should_stop=None,
-                    audio_map: dict | None = None) -> str:
+                    audio_map: dict | None = None, *, song_mode: bool = False) -> str:
     """Port of fasterwhisper_asr.execute_asr: transcribe every media file in
     input_folder, write <folder-name>.list, return its absolute path.
 
@@ -313,8 +313,8 @@ def whisper_execute(input_folder: str, output_folder: str, model_size: str,
     the ComfyUI node passes tensors straight through; when omitted, files are
     read from input_folder as usual.
 
-    zh/yue detections are re-decoded through FunASR for punctuation, matching
-    upstream behaviour. on_line(done, total) reports progress; should_stop()
+    Keep the selected Whisper model's transcript for every language.
+    on_line(done, total) reports progress; should_stop()
     aborts by raising StopASR (a plain Exception the worker handles).
     """
     import torch
@@ -358,7 +358,6 @@ def whisper_execute(input_folder: str, output_folder: str, model_size: str,
 
     lines: list[str] = []
     total = len(names)
-    import numpy as _np
     for i, name in enumerate(names):
         if should_stop and should_stop():
             raise StopASR()
@@ -372,7 +371,7 @@ def whisper_execute(input_folder: str, output_folder: str, model_size: str,
             # parallel (batch_size=8): ~VRAM-bound speedup, biggest on large
             # models; falls back internally if a chunk fails.
             audio_ref = audio_arg if audio_arg is not None else str(path)
-            if device == "cuda" and len(names) > 1:
+            if device == "cuda" and len(names) > 1 and not song_mode:
                 segments, info = batched.transcribe(
                     audio=audio_ref,
                     beam_size=1, vad_filter=True,
@@ -384,28 +383,24 @@ def whisper_execute(input_folder: str, output_folder: str, model_size: str,
                 # short input (verified: same wav clean via model.transcribe)
                 segments, info = model.transcribe(
                     audio=audio_ref,
-                    beam_size=1, vad_filter=True,
+                    beam_size=5 if song_mode else 1, vad_filter=not song_mode,
+                    word_timestamps=song_mode,
+                    hallucination_silence_threshold=2.0 if song_mode else None,
+                    **({"temperature": 0.0} if song_mode else {}),
+                    condition_on_previous_text=not song_mode,
                     vad_parameters=dict(min_silence_duration_ms=700),
                     language=language)
-            text = ""
-            if info.language in ("zh", "yue"):
-                # FunASR gives zh better punctuation; consume segments only as
-                # fallback. Iterator must be consumed inside (generator).
-                if audio_arg is not None:
-                    text = funasr_only_array(audio_arg, language=info.language.lower())
-                else:
-                    text = funasr_only(str(path), language=info.language.lower())
-                if "<unk>" in text:
-                    # punc model mangles short resampled clips into
-                    # <unk>-littered pseudo punctuation; whisper's own text is
-                    # clean — drop the repunctuated result
-                    text = ""
-            if text == "":
-                for segment in segments:
-                    text += segment.text
+            if song_mode:
+                # Reject boundary bursts with no acoustic alignment for most words.
+                segments = (s for s in segments if not (
+                    (s.start <= 2 or info.duration - s.end <= 2)
+                    and s.words and len(s.words) >= 4
+                    and sum(w.end <= w.start for w in s.words) * 3 >= len(s.words) * 2
+                ))
+            text = "".join(segment.text for segment in segments)
             lines.append(f"{path}|{in_dir.name}|{info.language.upper()}|{text}")
-        except Exception:
-            traceback.print_exc()
+        except Exception as exc:
+            raise RuntimeError(f"{model_size} 识别失败：{name}：{exc}") from exc
         if on_line:
             on_line(i + 1, total)
 

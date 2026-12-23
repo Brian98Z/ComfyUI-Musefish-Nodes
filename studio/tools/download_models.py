@@ -44,13 +44,11 @@ GROUPS: dict[str, list[dict]] = {
          "dst": "text_encoders/PixelDiT/gemma_2_2b_it_elm_fp8_scaled.safetensors"},
     ],
     "vae": [
-        # z-image/flux1 VAE (ae)。插件推荐名 UltraFlux-v1-vae 是社区重命名变体，
-        # 无官方直链：下载官方 ae 后落一份兼容副本，两个 VAELoader 名字都可用。
         {"url": MS.format(repo="Comfy-Org/z_image_turbo",
                           file="split_files/vae/ae.safetensors"),
          "dst": "vae/Flux/ae.safetensors"},
-        {"url": MS.format(repo="Comfy-Org/z_image_turbo",
-                          file="split_files/vae/ae.safetensors"),
+        {"url": HF.format(repo="Owen777/UltraFlux-v1",
+                          file="vae/diffusion_pytorch_model.safetensors"),
          "dst": "vae/Flux/UltraFlux-v1-vae.safetensors"},
     ],
     "dlss5": [],  # NGX DLL 随分发包 tools/dlss5-seed/ 提供，不在线下载（NVIDIA 许可）
